@@ -1,10 +1,13 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const extraArgs = process.argv.slice(2);
 const hasPort = extraArgs.some(arg => arg === '--port' || arg.startsWith('--port='));
+const hasEnvFile = extraArgs.some(arg => arg === '--env-file' || arg.startsWith('--env-file='));
+const localDevVars = path.join(projectRoot, '.dev.vars');
 
 function runNode(scriptRelPath, args = []) {
   const res = spawnSync(process.execPath, [path.join(projectRoot, scriptRelPath), ...args], {
@@ -37,6 +40,7 @@ const startRes = spawnSync(
     '--inspector-port',
     '0',
     ...(hasPort ? [] : ['--port', '8788']),
+    ...(!hasEnvFile && existsSync(localDevVars) ? ['--env-file', localDevVars] : []),
     ...extraArgs,
   ],
   {
