@@ -1,6 +1,4 @@
-import { eq } from 'drizzle-orm';
-import { getDb } from '../../../../db';
-import { experiencePosts } from '../../../../db/schema';
+import { deleteExperiencePost, updateExperiencePost, type ExperiencePostRow } from '../../../../db';
 import { isAdminRequest, isSameOriginJson } from '../../../../lib/admin-auth';
 import {
   experiencePatchSchema,
@@ -16,7 +14,7 @@ function json(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-function deserializePost(row: typeof experiencePosts.$inferSelect): ExperiencePost {
+function deserializePost(row: ExperiencePostRow): ExperiencePost {
   let links: ResourceLink[] = [];
   try {
     links = JSON.parse(row.resourceLinks) as ResourceLink[];
@@ -57,7 +55,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 
   const patch = parsed.data;
-  const updates: Partial<typeof experiencePosts.$inferInsert> = {
+  const updates: Partial<ExperiencePostRow> = {
     reviewedAt: new Date().toISOString(),
   };
   if (patch.status !== undefined) updates.status = patch.status;
@@ -73,16 +71,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (patch.resourceLinks !== undefined) updates.resourceLinks = JSON.stringify(patch.resourceLinks);
 
   try {
-    const updated = await getDb()
-      .update(experiencePosts)
-      .set(updates)
-      .where(eq(experiencePosts.id, id))
-      .returning();
+    const updated = updateExperiencePost(id, updates);
 
-    if (!updated.length) {
+    if (!updated) {
       return json({ error: '未找到该条经验分享。' }, 404);
     }
-    return json({ post: deserializePost(updated[0]) });
+    return json({ post: deserializePost(updated) });
   } catch (error) {
     console.error('Failed to update experience post:', error);
     return json({ error: '操作未完成，请重试。' }, 503);
@@ -99,12 +93,9 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
 
   const { id } = await context.params;
   try {
-    const deleted = await getDb()
-      .delete(experiencePosts)
-      .where(eq(experiencePosts.id, id))
-      .returning({ id: experiencePosts.id });
+    const deleted = deleteExperiencePost(id);
 
-    if (!deleted.length) {
+    if (!deleted) {
       return json({ error: '记录已删除或不存在。' }, 404);
     }
     return json({ deleted: id });

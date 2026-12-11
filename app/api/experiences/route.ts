@@ -1,6 +1,4 @@
-import { desc, inArray } from 'drizzle-orm';
-import { getDb } from '../../../db';
-import { experiencePosts } from '../../../db/schema';
+import { insertExperiencePost, listExperiencePosts, type ExperiencePostRow } from '../../../db';
 import { isAdminRequest, isSameOriginJson } from '../../../lib/admin-auth';
 import {
   experienceInputSchema,
@@ -40,7 +38,7 @@ function checkRateLimit(key: string): boolean {
   return true;
 }
 
-function deserializePost(row: typeof experiencePosts.$inferSelect): ExperiencePost {
+function deserializePost(row: ExperiencePostRow): ExperiencePost {
   let links: ResourceLink[] = [];
   try {
     links = JSON.parse(row.resourceLinks) as ResourceLink[];
@@ -74,14 +72,7 @@ export async function GET(request: Request) {
   const isAdmin = wantAll ? await isAdminRequest(request) : false;
 
   try {
-    const db = getDb();
-    const rows = isAdmin
-      ? await db.select().from(experiencePosts).orderBy(desc(experiencePosts.createdAt))
-      : await db
-          .select()
-          .from(experiencePosts)
-          .where(inArray(experiencePosts.status, ['approved', 'featured']))
-          .orderBy(desc(experiencePosts.createdAt));
+    const rows = listExperiencePosts(isAdmin);
 
     const posts = rows
       .map(deserializePost)
@@ -113,7 +104,7 @@ export async function POST(request: Request) {
   const directApprove = Boolean(isAdmin && data.publishImmediately);
   const status: ExperienceStatus = directApprove ? 'approved' : 'pending';
 
-  const row: typeof experiencePosts.$inferInsert = {
+  const row: ExperiencePostRow = {
     id: `exp-${crypto.randomUUID()}`,
     competitionId: data.competitionId,
     trackName: data.trackName,
@@ -133,8 +124,8 @@ export async function POST(request: Request) {
   };
 
   try {
-    await getDb().insert(experiencePosts).values(row);
-    return json({ post: deserializePost(row as typeof experiencePosts.$inferSelect) }, 201);
+    insertExperiencePost(row);
+    return json({ post: deserializePost(row) }, 201);
   } catch (error) {
     console.error('Failed to insert experience post:', error);
     return json({ error: '经验暂时未能保存，请稍后重试。' }, 503);

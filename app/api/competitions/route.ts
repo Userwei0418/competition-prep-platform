@@ -1,6 +1,4 @@
-import { and, eq } from 'drizzle-orm';
-import { getDb } from '../../../db';
-import { competitionOverrides } from '../../../db/schema';
+import { listCompetitionOverrides, saveCompetitionOverride } from '../../../db';
 import { isAdminRequest, isSameOriginJson } from '../../../lib/admin-auth';
 import { recordSchema, seedRecords, type LedgerRecord } from '../../../lib/ledger';
 
@@ -13,7 +11,7 @@ function json(body: unknown, status = 200) {
 export async function GET() {
   const records = new Map<string, LedgerRecord>(seedRecords.map(record => [record.id, record]));
   try {
-    const entries = await getDb().select().from(competitionOverrides);
+    const entries = listCompetitionOverrides();
     for (const entry of entries) {
       const parsed = JSON.parse(entry.record) as LedgerRecord;
       records.set(entry.id, { ...parsed, revision: entry.revision });
@@ -46,17 +44,10 @@ export async function POST(request: Request) {
   const updatedAt = new Date().toISOString();
 
   try {
-    const db = getDb();
     const row = { id, revision: nextRevision, record: JSON.stringify(record), updatedAt };
-    const changed = revision === 0
-      ? await db.insert(competitionOverrides).values(row).onConflictDoNothing().returning({ id: competitionOverrides.id })
-      : await db
-          .update(competitionOverrides)
-          .set({ revision: row.revision, record: row.record, updatedAt: row.updatedAt })
-          .where(and(eq(competitionOverrides.id, id), eq(competitionOverrides.revision, revision)))
-          .returning({ id: competitionOverrides.id });
+    const saved = saveCompetitionOverride(row, revision);
 
-    if (!changed.length) {
+    if (!saved) {
       return json({ error: '该赛事刚在其他窗口更新过，请刷新后再保存。' }, 409);
     }
     return json({ record });

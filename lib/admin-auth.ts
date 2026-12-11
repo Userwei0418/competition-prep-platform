@@ -1,11 +1,7 @@
-import { env } from 'cloudflare:workers';
-
 const COOKIE_NAME = 'jift_admin_session';
 const MAX_AGE_SECONDS = 14 * 24 * 60 * 60;
 
 export function configuredAdminPasscode(): string {
-  const fromWorker = typeof env?.ADMIN_PASSCODE === 'string' ? env.ADMIN_PASSCODE.trim() : '';
-  if (fromWorker) return fromWorker;
   const fromNode = typeof process !== 'undefined' && typeof process.env?.ADMIN_PASSCODE === 'string'
     ? process.env.ADMIN_PASSCODE.trim()
     : '';
